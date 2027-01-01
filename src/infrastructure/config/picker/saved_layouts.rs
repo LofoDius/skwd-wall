@@ -43,9 +43,45 @@ fn stored(value: Stored) -> Value {
     }
 }
 
+const BANKS: &str = "pickerPresetBanks";
+
 impl Config {
+    // Keep the original presets on the configured primary connector, without migration.
+    fn secondary_connector(&self) -> Option<&str> {
+        let primary = self.document().get("pickerPresetPrimary")?.as_str()?;
+        let target = self.layout_target()?;
+        let connector = target.connector.as_deref().unwrap_or(&target.output);
+        (connector != primary).then_some(connector)
+    }
+
+    fn preset_value(&self, path: &str) -> Option<&Value> {
+        match self.secondary_connector() {
+            None => self.get(path),
+            Some(output) => {
+                self.document().get(BANKS)?.get(output)?.get(path.strip_prefix(SELECTOR_PREFIX)?)
+            }
+        }
+    }
+
+    fn put_preset(&mut self, path: &str, value: Value) {
+        let Some(output) = self.secondary_connector() else {
+            self.write_key(path, value);
+            return;
+        };
+        let mut banks =
+            self.document().get(BANKS).and_then(Value::as_object).cloned().unwrap_or_default();
+        let mut bank = banks.get(output).and_then(Value::as_object).cloned().unwrap_or_default();
+        bank.insert(path.trim_start_matches(SELECTOR_PREFIX).to_owned(), value);
+        banks.insert(output.to_owned(), Value::Object(bank));
+        self.write_key(BANKS, Value::Object(banks));
+    }
+
+    fn preset_entries(&self) -> &[Value] {
+        self.preset_value(SAVED_LAYOUTS).and_then(Value::as_array).map_or(&[], Vec::as_slice)
+    }
+
     fn layouts_stored(&self) -> Vec<Value> {
-        self.array_values(SAVED_LAYOUTS)
+        self.preset_entries().to_vec()
     }
 
     fn layout_named<'v>(entries: &'v [Value], name: &str) -> Option<&'v Value> {
@@ -53,10 +89,8 @@ impl Config {
     }
 
     fn active_at(&self, entries: &[Value]) -> Option<usize> {
-        let active = self.str_at(ACTIVE_LAYOUT, "");
-        entries
-            .iter()
-            .position(|entry| entry.get(NAME).and_then(Value::as_str) == Some(active.as_str()))
+        let active = self.preset_value(ACTIVE_LAYOUT)?.as_str()?;
+        entries.iter().position(|entry| entry.get(NAME).and_then(Value::as_str) == Some(active))
     }
 
     fn path_default(&self, path: &str) -> Option<Value> {
@@ -94,7 +128,7 @@ impl Config {
     }
 
     pub fn saved_layouts_view(&self) -> SavedLayouts {
-        let entries = self.array_slice(SAVED_LAYOUTS);
+        let entries = self.preset_entries();
         let active = self.active_at(entries);
         let names = entries
             .iter()
@@ -107,8 +141,8 @@ impl Config {
     }
 
     fn write_layouts(&mut self, entries: Vec<Value>, active: &str) {
-        self.write_key(SAVED_LAYOUTS, Value::Array(entries));
-        self.write_key(ACTIVE_LAYOUT, json!(active));
+        self.put_preset(SAVED_LAYOUTS, Value::Array(entries));
+        self.put_preset(ACTIVE_LAYOUT, json!(active));
         self.persist();
     }
 
@@ -173,6 +207,9 @@ impl Config {
     }
 
     pub fn seed_saved_layouts(&mut self, name: &str) {
+        if self.secondary_connector().is_some() {
+            return;
+        }
         let mut entries = self.layouts_stored();
         let fresh = entries.is_empty();
         let legacy = self.legacy_layouts();
@@ -193,9 +230,9 @@ impl Config {
             entries.push(json!({ NAME: unique, VALUES: values }));
         }
         self.drop_imported_presets();
-        self.write_key(SAVED_LAYOUTS, Value::Array(entries));
+        self.put_preset(SAVED_LAYOUTS, Value::Array(entries));
         if fresh {
-            self.write_key(ACTIVE_LAYOUT, json!(name));
+            self.put_preset(ACTIVE_LAYOUT, json!(name));
         }
         self.persist();
     }
@@ -269,7 +306,7 @@ impl Config {
         if let Some(values) = entry.get(VALUES).and_then(Value::as_object) {
             self.apply_values(values)?;
         }
-        self.write_key(ACTIVE_LAYOUT, entry.get(NAME).cloned().unwrap_or_default());
+        self.put_preset(ACTIVE_LAYOUT, entry.get(NAME).cloned().unwrap_or_default());
         Ok(())
     }
 
@@ -357,7 +394,7 @@ impl Config {
         entries.remove(at);
         let first = entries[0].clone();
         self.transact(|conf| {
-            conf.write_key(SAVED_LAYOUTS, Value::Array(entries));
+            conf.put_preset(SAVED_LAYOUTS, Value::Array(entries));
             conf.enter(&first)
         })
     }

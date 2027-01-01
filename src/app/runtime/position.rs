@@ -85,7 +85,7 @@ impl App {
     fn place_start(&mut self) {
         let layout = self.position_layout();
         self.library_session.start_layout = Some(layout.clone());
-        if self.runtime_state.demo.is_some() {
+        if self.runtime_state.demo.is_some() || self.library_session.filters.sort == "shuffle" {
             return;
         }
         let (key, camera) = match self.config.str_path(START_POSITION).as_str() {

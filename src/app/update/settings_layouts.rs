@@ -122,7 +122,13 @@ fn save_new(app: &mut App) -> Task<Message> {
     let premade = app.panels.settings.premade.and_then(|at| PREMADES.get(at));
     let current = current_name(app);
     let name = premade.map_or_else(
-        || crate::i18n::tr_args!(NEXT_NAME, name => current.as_str()),
+        || {
+            if has_current(app) {
+                crate::i18n::tr_args!(NEXT_NAME, name => current.as_str())
+            } else {
+                current.clone()
+            }
+        },
         |premade| crate::i18n::tr(premade.name).to_string(),
     );
     let unique = app.config.unique_layout(&name);

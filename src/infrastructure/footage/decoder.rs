@@ -170,8 +170,16 @@ impl Source for Devices {
         init();
         let first = ff::format::input(path)?;
         let upright = turned::of(&first) == Turn::Upright;
+        // NVIDIA Vulkan Video can return successful but grey H.264 frames.
+        // Prefer NVDEC and the existing copied-frame path for these previews.
+        let h264 = first
+            .streams()
+            .best(ff::media::Type::Video)
+            .is_some_and(|stream| stream.parameters().id() == ff::codec::Id::H264);
+        let prefer_cuda = h264 && self.get(ffi::AVHWDeviceType::CUDA).is_some();
         let mut input = Some(first);
-        if let Some(direct) = self.direct()
+        if !prefer_cuda
+            && let Some(direct) = self.direct()
             && upright
         {
             let opened = input.take().map_or_else(|| ff::format::input(path), Ok)?;
@@ -183,10 +191,16 @@ impl Source for Devices {
             }
         }
         for (kind, format) in HARDWARE {
+            if prefer_cuda && kind == ffi::AVHWDeviceType::VULKAN {
+                continue;
+            }
             let Some(device) = self.get(kind) else { continue };
             let opened = input.take().map_or_else(|| ff::format::input(path), Ok)?;
             match Decoder::first(opened, start, Some(Hardware::Device(device, format))) {
-                Ok(opened) => return Ok(opened),
+                Ok(opened) => {
+                    log::debug!("footage: decoded via {kind:?}: {}", path.display());
+                    return Ok(opened);
+                }
                 Err(error) => log::debug!("footage: {kind:?} refused {}: {error}", path.display()),
             }
         }

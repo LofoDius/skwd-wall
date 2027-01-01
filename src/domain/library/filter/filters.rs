@@ -284,6 +284,7 @@ fn tags_ok(catalog: &Catalog, filters: &Filters, item: &Wallpaper) -> bool {
 fn sort_indices(catalog: &Catalog, filters: &Filters, indices: &mut [u32]) {
     let items = &catalog.items;
     match filters.sort.as_str() {
+        "shuffle" => indices.sort_by_cached_key(|&i| shuffle_rank(&items[i as usize])),
         "date" => sort_with(items, indices, cmp_date),
         "recent" => sort_with(items, indices, cmp_recent),
         "pop" => sort_with(items, indices, cmp_pop),
@@ -304,6 +305,7 @@ fn sort_with(
 
 fn cmp_for(sort: &str) -> fn(&Wallpaper, &Wallpaper) -> Ordering {
     match sort {
+        "shuffle" => |a, b| shuffle_rank(a).cmp(&shuffle_rank(b)),
         "date" => cmp_date,
         "recent" => cmp_recent,
         "pop" => cmp_pop,
@@ -312,6 +314,22 @@ fn cmp_for(sort: &str) -> fn(&Wallpaper, &Wallpaper) -> Ordering {
         "res" => cmp_res,
         _ => cmp_color,
     }
+}
+
+// One random order per picker process. A repeated shortcut advances the round
+// on the UI thread; loading thumbnails and changing filters must not do so.
+static SHUFFLE_ROUND: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub(crate) fn reshuffle() {
+    SHUFFLE_ROUND.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn shuffle_rank(item: &Wallpaper) -> u64 {
+    use std::hash::{BuildHasher, RandomState};
+    use std::sync::LazyLock;
+    static SESSION: LazyLock<RandomState> = LazyLock::new(RandomState::new);
+    let round = SHUFFLE_ROUND.load(std::sync::atomic::Ordering::Relaxed);
+    SESSION.hash_one((round, &item.key))
 }
 
 fn cmp_date(ia: &Wallpaper, ib: &Wallpaper) -> Ordering {

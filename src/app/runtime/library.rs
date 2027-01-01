@@ -143,6 +143,12 @@ impl App {
                     .unwrap_or(usize::MAX)
             });
         }
+        if self.library_session.filters.sort == "shuffle" && !self.semantic_ranked() {
+            if let Some(slot) = self.applied_slot_in(&filtered) {
+                filtered[..=slot].rotate_right(1);
+            }
+            return filtered;
+        }
         let lifted = self.library_session.lifted.as_deref();
         if let Some(slot) = lifted.and_then(|key| self.library_session.slot_of(&filtered, key)) {
             filtered[..=slot].rotate_right(1);
@@ -150,7 +156,7 @@ impl App {
         filtered
     }
 
-    fn semantic_ranked(&self) -> bool {
+    pub(in crate::app) fn semantic_ranked(&self) -> bool {
         self.tags.search_mode == SearchMode::Describe
             && !self.tags.semantic.search.trim().is_empty()
             && self.tags.semantic.resolved

@@ -493,6 +493,9 @@ pub(crate) fn startup_filters(config: &Config) -> Filters {
     } else {
         Filters { folder: config.default_folder(), ..Filters::default() }
     };
+    if std::env::var_os("SKWD_WALL_SHUFFLE").is_some() {
+        filters.sort = "shuffle".into();
+    }
     if filters.folder.is_empty() {
         filters.folder = "*".into();
     }

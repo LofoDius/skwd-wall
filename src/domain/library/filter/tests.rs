@@ -332,9 +332,28 @@ fn varied_items() -> Vec<Wallpaper> {
 }
 
 #[test]
+fn shuffle_is_a_stable_permutation_independent_of_color() {
+    let mut catalog =
+        with_items((0..40).map(|i| varied(&format!("card-{i}"), i, 50, 0, 0, 0)).collect());
+    let filters = Filters { sort: "shuffle".into(), ..Default::default() };
+    let first = filter_sort(&catalog, &filters);
+    assert_eq!(first.len(), 40);
+    assert_eq!(first, filter_sort(&catalog, &filters));
+    for item in &mut catalog.items {
+        item.hue = 40 - item.hue;
+    }
+    assert_eq!(first, filter_sort(&catalog, &filters));
+    let mut ordered = first;
+    ordered.sort_unstable();
+    assert_eq!(ordered, (0..40).collect::<Vec<_>>());
+}
+
+#[test]
 fn insert_index_parity() {
     let items = varied_items();
-    for sort in ["color", "date", "recent", "pop", "richness", "minimalist", "res", "unknown"] {
+    for sort in
+        ["color", "date", "recent", "pop", "richness", "minimalist", "res", "shuffle", "unknown"]
+    {
         let filters = Filters { sort: sort.into(), ..Default::default() };
         for index in 1..items.len() {
             let grown = with_items(items[..=index].to_vec());
@@ -350,7 +369,7 @@ fn insert_index_parity() {
 #[test]
 fn next_in_order_parity() {
     let catalog = with_items(varied_items());
-    for sort in ["color", "date", "recent", "pop", "richness", "minimalist", "res"] {
+    for sort in ["color", "date", "recent", "pop", "richness", "minimalist", "res", "shuffle"] {
         let filters = Filters { sort: sort.into(), ..Default::default() };
         let full = filter_sort(&catalog, &filters);
         let kept: Vec<u32> = full.iter().copied().filter(|store| store % 3 != 0).collect();

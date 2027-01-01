@@ -4,12 +4,15 @@ use skwd_config::keys::selector;
 use skwd_config::picker_layout::Size;
 
 fn begin() -> App {
+    begin_at(1280.0, 720.0)
+}
+
+fn begin_at(width: f32, height: f32) -> App {
     let mut app = test_app();
-    app.scene.viewport = (1280.0, 720.0);
-    app.config.set_screen_width(1280.0);
+    app.scene.viewport = (width, height);
+    app.config.set_screen_width(width);
     app.runtime_state.picker_output = Some(String::from("DP-1"));
-    app.config
-        .select_layout_output(Some(String::from("DP-1")), Size { width: 1280.0, height: 720.0 });
+    app.config.select_layout_output(Some(String::from("DP-1")), Size { width, height });
     app.config
         .set_keys(&[
             (selector::FRAME_ENABLED, json!(true)),
@@ -32,6 +35,8 @@ fn begin() -> App {
             ..crate::contracts::daemon::OutputStatus::default()
         })
         .collect();
+    app.daemon.output_statuses[0].logical_width = width as i32;
+    app.daemon.output_statuses[0].logical_height = height as i32;
     app.apply_layout();
     let _ = update(&mut app, Message::Arrange(ArrangeMsg::Begin));
     settle(&mut app);
@@ -174,6 +179,35 @@ fn unknown_inventory_blocks_save() {
     app.daemon.output_statuses.clear();
     edit(&mut app, ArrangeMsg::Done);
     assert!(app.panels.arrange.is_some());
+}
+
+#[test]
+fn fractional_portrait_saves_without_touching_landscape() {
+    let mut app = begin_at(1299.2482, 2310.6768);
+    let other = app.config.document().pointer("/pickerLayouts/outputs/DP-2").cloned();
+    app.config.set_key(selector::FRAME_X, json!(15));
+    edit(&mut app, ArrangeMsg::Done);
+    assert!(app.panels.arrange.is_none());
+    assert!(!app.config.is_transient());
+    assert_eq!(app.config.document().pointer("/pickerLayouts/outputs/DP-2"), other.as_ref());
+    assert!(app.config.document().pointer("/pickerLayouts/outputs/DP-1").is_some());
+}
+
+#[test]
+fn integer_pixel_resize_still_blocks_save() {
+    let mut app = begin();
+    app.config.set_key(selector::FRAME_X, json!(15));
+    app.daemon.output_statuses[0].logical_height -= 1;
+    edit(&mut app, ArrangeMsg::Done);
+    assert!(app.panels.arrange.is_some());
+    assert!(
+        app.runtime_state
+            .toast
+            .as_ref()
+            .unwrap()
+            .0
+            .contains(crate::i18n::tr("arrange-source-resized"))
+    );
 }
 
 #[test]

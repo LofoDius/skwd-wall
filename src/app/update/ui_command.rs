@@ -588,6 +588,8 @@ pub(crate) fn ui_state_json(app: &App) -> String {
         member_keys: outdoor.map(|weather| &weather.member_keys),
     });
     state["stashed"] = json!(app.runtime_state.stashed);
+    let saved = app.config.saved_layouts_view();
+    state["layout_presets"] = json!({"active": saved.current(), "names": &saved.names});
     state[TOAST_FIELD] = json!(app.runtime_state.toast.as_ref().map(|(text, _)| text));
     state["playlist_filter"] = app.library_session.playlist_filter.as_ref().map_or(
         serde_json::Value::Null,
@@ -684,6 +686,10 @@ pub(crate) fn run_ui_command(app: &mut App, cmd: &str) -> Task<Message> {
         }
         "badges" if app.runtime_state.demo.is_some() => ui_demo_badges(app, &arg),
         "recolour" | "recolor" => ui_recolour(app, &arg),
+        "sort" if arg == "shuffle" => {
+            crate::domain::library::filter::reshuffle();
+            super::update_inner(app, Message::SetSort(arg))
+        }
         "sort" if crate::frontend::ui::SORTS.iter().any(|(key, _)| *key == arg.as_str()) => {
             super::update_inner(app, Message::SetSort(arg))
         }

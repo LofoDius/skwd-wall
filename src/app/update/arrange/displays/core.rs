@@ -61,7 +61,12 @@ fn save_ready(app: &App) -> Result<(), String> {
             .find(|status| status.is_connected() && status.monitor() == output)
             .ok_or_else(|| DISPLAY_UNAVAILABLE.to_owned())?;
         let (width, height) = status.logical_size();
-        if width as f32 != expected.width || height as f32 != expected.height {
+        // Wayland reports integer logical dimensions, while the picker divides
+        // buffer pixels by fractional scale. Accept only subpixel differences.
+        let same_axis = |actual: i32, reviewed: f32| {
+            actual > 0 && reviewed > 0.0 && (actual as f32 - reviewed).abs() < 1.0
+        };
+        if !same_axis(width, expected.width) || !same_axis(height, expected.height) {
             let key = if app.config.layout_output() == Some(output.as_str()) {
                 SOURCE_SIZE_CHANGED
             } else {

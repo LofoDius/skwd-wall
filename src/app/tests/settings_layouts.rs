@@ -9,6 +9,30 @@ use crate::frontend::settings::{
     ActionId, LAYOUT_NAME_KEY, PREMADE_KEY, SAVED_KEY, SettingsKey, SettingsMsg,
 };
 
+#[test]
+fn separate_first_preset_on_portrait() {
+    let mut app = test_app();
+    let size = skwd_config::picker_layout::Size { width: 1299.2482, height: 2310.6768 };
+    app.config.set_key("pickerPresetPrimary", json!("DP-2"));
+    app.config.select_layout_output(Some("DP-2".into()), size);
+    app.config.add_layout("полосы");
+    app.config.add_layout("рулетка");
+    app.config.select_layout_monitor(Some("Portrait @ DP-1".into()), Some("DP-1".into()), size);
+    let _ = update(&mut app, Message::ToggleSettings);
+    assert!(app.config.saved_layouts_view().names.is_empty());
+    run(&mut app, ActionId::SaveLayoutAs);
+    assert_eq!(
+        app.config.saved_layouts_view().current(),
+        Some(crate::i18n::tr("settings-layout-first"))
+    );
+    assert!(app.config.rename_layout("полосы"));
+    app.config.select_layout_output(Some("DP-2".into()), size);
+    assert_eq!(app.config.saved_layouts_view().current(), Some("рулетка"));
+    assert_eq!(app.config.saved_layouts_view().names, ["полосы", "рулетка"]);
+    app.config.select_layout_output(Some("DP-1".into()), size);
+    assert_eq!(app.config.saved_layouts_view().names, ["полосы"]);
+}
+
 fn opened() -> App {
     let mut app = test_app();
     let _ = update(&mut app, Message::ToggleSettings);

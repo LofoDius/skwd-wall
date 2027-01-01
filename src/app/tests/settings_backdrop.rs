@@ -28,6 +28,26 @@ fn with_outputs(app: &mut App, outputs: &[Value]) {
 }
 
 #[test]
+fn late_output_preserves_semantic_ranking_in_shuffle() {
+    let mut app = seeded("applied");
+    app.runtime_state.picker_output = Some("DP-1".into());
+    app.library_session.filters.sort = "shuffle".into();
+    let items = &app.library_session.library.catalog().items;
+    app.tags.search_mode = SearchMode::Describe;
+    app.tags.semantic.search = "forest".into();
+    app.tags.semantic.ranked = vec![items[1].key.clone(), items[0].key.clone()];
+    app.tags.semantic.resolved = true;
+    app.refilter_semantic_from_start();
+    assert_eq!(app.library_session.filtered, [1, 0]);
+
+    with_outputs(&mut app, &[output("DP-1", "/wall/a.png")]);
+
+    assert_eq!(app.settings_preview_path(), THUMB_A);
+    assert_eq!(app.library_session.filtered, [1, 0]);
+    assert!(!app.runtime_state.opened_on_applied);
+}
+
+#[test]
 fn applied_uses_picker_output() {
     let mut app = seeded("applied");
     with_outputs(&mut app, &[output("DP-1", "/wall/a.png"), output("DP-2", "/wall/b.png")]);

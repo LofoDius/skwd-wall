@@ -189,6 +189,18 @@ impl App {
         if self.runtime_state.opened_on_applied {
             return;
         }
+        // Output status can arrive after the initial catalogue, before orientation filtering.
+        if self.library_session.filters.sort == "shuffle" {
+            if self.semantic_ranked() {
+                return;
+            }
+            if let Some(slot) = applied {
+                self.library_session.filtered[..=slot].rotate_right(1);
+                self.runtime_state.opened_on_applied = true;
+                self.retick();
+            }
+            return;
+        }
         let Some(index) =
             applied.filter(|_| self.config.flag_default_config(selector::OPEN_ON_CURRENT))
         else {
@@ -222,10 +234,14 @@ impl App {
     }
 
     fn applied_index(&self) -> Option<usize> {
+        self.applied_slot_in(&self.library_session.filtered)
+    }
+
+    pub(in crate::app) fn applied_slot_in(&self, list: &[u32]) -> Option<usize> {
         let out = self.picker_status()?;
         let items = &self.library_session.library.catalog().items;
         let item = output_item(out, items)?;
-        self.library_session.slot_of(&self.library_session.filtered, &item.key)
+        self.library_session.slot_of(list, &item.key)
     }
 
     pub(in crate::app) fn applied_thumb(&self) -> Option<&str> {
